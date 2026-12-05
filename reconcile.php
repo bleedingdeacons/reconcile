@@ -5,7 +5,7 @@
  * Description: Import/Export of member, group and position data from spreadsheets using Unity framework.
  * Version: 2.0.7
  * Requires at least: 6.0
- * Requires PHP: 8.4
+ * Requires PHP: 8.6
  * Requires Plugins: unity, scrutiny
  * GitHub Plugin URI: https://github.com/bleedingdeacons/reconcile
  * GitHub Branch: main
