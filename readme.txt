@@ -5,7 +5,7 @@ Requires at least: 6.0
 Tested up to: 7.1.1
 Stable tag: 2.0.7
 Build date: 2026/12/05 21:58:35
-Requires PHP: 8.4
+Requires PHP: 8.6
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -127,7 +127,7 @@ reconcile/
 == Requirements ==
 
 * **WordPress** 6.0+
-* **PHP** 8.0+
+* **PHP** 8.6+
 * **Unity** plugin — installed and activated
 * **Scrutiny** plugin — installed and activated (GDPR compliance)
 * **PhpSpreadsheet** — included via Composer for reading spreadsheet files
