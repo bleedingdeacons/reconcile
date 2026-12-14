@@ -224,17 +224,16 @@ it('bails out of registerMenus() when not in admin', function () {
     WpState::$isAdmin = false;
 
     Plugin::registerMenus();
+    Plugin::addMenuPages();
 
-    expect(has('admin_menu'))->toBeFalse();
+    expect(WpState::$menus)->toBe([]);
 });
 
-it('wires the admin pages and menu hook in registerMenus()', function () {
+it('adds the menu for the admin pages registerMenus() creates', function () {
     Plugin::registerMenus();
-
-    expect(has('admin_menu'))->not->toBeFalse();
-
-    // addMenuPages() then builds the top-level menu plus three submenus.
     Plugin::addMenuPages();
+
+    // The top-level menu plus three submenus.
     $topLevel = array_column(
         array_filter(WpState::$menus, static fn (array $m): bool => $m['type'] === 'menu'),
         'slug'

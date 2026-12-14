@@ -58,6 +58,15 @@ spl_autoload_register(function ($class) {
     }
 });
 
+// Hooked here rather than with the rest on unity/loaded so that the menu keeps
+// its place among the others at the same position. Reconcile\Plugin logs through
+// Unity, so it cannot be loaded without it.
+add_action('admin_menu', static function (): void {
+    if (class_exists('Unity\\Plugin')) {
+        \Reconcile\Plugin::addMenuPages();
+    }
+});
+
 // Initialize AJAX handlers after Unity is fully loaded (container available)
 add_action('unity/loaded', function ($container) {
     try {

@@ -66,7 +66,7 @@ class Plugin
     // read again in addMenuPages().
 
     /**
-     * Register the top-level Reconcile menu and submenu pages.
+     * Create the admin pages. reconcile.php hooks addMenuPages() to admin_menu.
      *
      * Needs nothing from Unity's container, so the menu appears even when a
      * service behind it does not.
@@ -85,8 +85,6 @@ class Plugin
 
         self::$positionAdminPage = new PositionsAdmin();
         self::$positionAdminPage->register();
-
-        add_action('admin_menu', [self::class, 'addMenuPages']);
     }
 
     /**
@@ -94,7 +92,7 @@ class Plugin
      */
     public static function addMenuPages(): void
     {
-        // The three page objects are constructed together in init(). If init()
+        // The three page objects are constructed together in registerMenus(). If it
         // never ran there is nothing to render, so registering menu entries
         // pointing at nothing would only produce blank screens.
         if (
