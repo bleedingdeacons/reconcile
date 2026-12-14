@@ -42,13 +42,12 @@ use Unity\Positions\Interfaces\PositionRepository;
  *
  * Initialises admin pages and import services using Unity's container.
  *
- * Menu registration happens early (via registerMenus) to guarantee the
- * admin_menu hook has not yet fired. AJAX handlers are wired later
- * (via init) once Unity's container is available.
+ * Both halves run from unity/loaded, which fires before admin_menu: first
+ * registerMenus(), then init(), which wires the AJAX handlers.
  */
 class Plugin
 {
-    use \Reconcile\Logger\HasLogger;
+    use \Unity\Logger\HasLogger;
 
     protected static function logChannel(): string
     {
@@ -69,8 +68,8 @@ class Plugin
     /**
      * Register the top-level Reconcile menu and submenu pages.
      *
-     * Called early — before unity/loaded — so the menu is guaranteed
-     * to appear regardless of when Unity finishes initialising.
+     * Needs nothing from Unity's container, so the menu appears even when a
+     * service behind it does not.
      */
     public static function registerMenus(): void
     {

@@ -58,12 +58,6 @@ spl_autoload_register(function ($class) {
     }
 });
 
-// Register admin menus early — does not depend on Unity's container.
-// This runs at plugin-load time, well before the admin_menu hook fires.
-if (is_admin()) {
-    \Reconcile\Plugin::registerMenus();
-}
-
 // Initialize AJAX handlers after Unity is fully loaded (container available)
 add_action('unity/loaded', function ($container) {
     try {
@@ -81,6 +75,9 @@ add_action('unity/loaded', function ($container) {
             return;
         }
 
+        // unity/loaded fires during plugins_loaded, so admin_menu is still to
+        // come. Before init(), so the menu is there even if a service is not.
+        \Reconcile\Plugin::registerMenus();
         \Reconcile\Plugin::init($container);
 
         /**
@@ -117,7 +114,8 @@ add_action('unity/loaded', function ($container) {
 // Safety net: if unity/loaded never fired by the time WordPress is ready to
 // serve an admin page or AJAX request, log a diagnostic message.
 add_action('admin_init', function () {
-    if (\Reconcile\Plugin::getContainer() === null) {
+    // Reconcile\Plugin logs through Unity, so it cannot be loaded without it.
+    if (!class_exists('Unity\\Plugin') || \Reconcile\Plugin::getContainer() === null) {
         function_exists('wp_log')
             ? wp_log('reconcile')->error('Container is still null at admin_init', [
                 'unity_hook_fired' => did_action('unity/loaded'),
