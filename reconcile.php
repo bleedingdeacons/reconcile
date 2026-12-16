@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Reconcile
  * Description: Import/Export of member, group and position data from spreadsheets using Unity framework.
- * Version: 2.1.1
+ * Version: 2.2.0
  * Requires at least: 6.0
  * Requires PHP: 8.5
  * Requires Plugins: unity, scrutiny
