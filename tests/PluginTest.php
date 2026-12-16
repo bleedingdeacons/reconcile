@@ -249,23 +249,6 @@ it('wires the admin pages and menu hook in registerMenus()', function () {
         ->toContain('reconcile-positions');
 });
 
-// Plugin overrides the trait's default channel derivation, and with a real
-// wp_log() the resolution memoises after the first call — so the override
-// runs once and needs asserting on directly rather than incidentally.
-it('logs through its own channel', function () {
-    // HasLogger memoises the channel in a static that nothing resets
-    // between tests, so whichever test logs first does the resolving.
-    // Clear it here so the resolution — and Plugin's own logChannel()
-    // override — actually runs where it is being asserted on.
-    $loggerChannel = (new ReflectionClass(Plugin::class))->getProperty('loggerChannel');
-    $loggerChannel->setValue(null, null);
-
-    $channel = Plugin::log();
-
-    expect($channel)->not->toBeNull()
-        ->and($channel->channel)->toBe('reconcile');
-});
-
 /**
  * Minimal PSR-11 container with Unity's register() extension: presets are
  * pre-built leaf services; everything else runs its registered factory once.

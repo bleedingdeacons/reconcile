@@ -12,20 +12,21 @@ declare(strict_types=1);
 //
 // Reconcile does not use ACF and has no REST surface, so neither of those
 // groups is loaded.
-//
-// The `sentinel` group is, because HasLogger resolves its channel through
-// wp_log() and skips the whole resolution when that function is absent. The
-// old bootstrap defined a wp_log() returning null for exactly this reason —
-// so the trait's resolution path runs rather than being stepped over — and
-// the shared stub does the same job, recording what was logged into
-// WpState::$logs where a test can assert on it.
 
 use BleedingDeacons\WpMocks\Bootstrap;
 use BleedingDeacons\WpMocks\WpState;
 
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 
-Bootstrap::load(['wordpress', 'sentinel']);
+Bootstrap::load(['wordpress']);
+
+// What the code under test logs is kept in WpState::$logs, as [channel, level,
+// message, context], and emptied before each test.
+\Scribe\LoggerRegistry::bind(new \Scribe\CallbackProvider(
+    static function (string $channel, string $level, string $message, array $context): void {
+        \BleedingDeacons\WpMocks\WpState::$logs[] = [$channel, $level, $message, $context];
+    }
+));
 
 // Makes plugins_url()/plugin_dir_url() answer with Reconcile's own path.
 WpState::$pluginSlug = 'reconcile';

@@ -30,6 +30,13 @@ define('RECONCILE_VERSION', $reconcile_plugin_data['Version']);
 define('RECONCILE_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('RECONCILE_PLUGIN_URL', plugin_dir_url(__FILE__));
 
+// Composer's autoloader, which the production build ships in vendor/. It
+// supplies Scribe, the library Reconcile logs through.
+$reconcile_autoloader = RECONCILE_PLUGIN_DIR . 'vendor/autoload.php';
+if (file_exists($reconcile_autoloader)) {
+    require_once $reconcile_autoloader;
+}
+
 // Autoloader for Reconcile namespace
 spl_autoload_register(function ($class) {
     try {
@@ -48,12 +55,12 @@ spl_autoload_register(function ($class) {
             require $file;
         }
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('reconcile')->error('Reconcile Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('reconcile')->error('Reconcile Autoloader Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Reconcile Autoloader Error: ' . $e->getMessage());
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('reconcile')->critical('Reconcile Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('reconcile')->critical('Reconcile Autoloader Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Reconcile Autoloader Fatal Error: ' . $e->getMessage());
     }
 });
@@ -68,15 +75,15 @@ if (is_admin()) {
 add_action('unity/loaded', function ($container) {
     try {
         if (!class_exists('Reconcile\Plugin')) {
-            function_exists('wp_log')
-                ? wp_log('reconcile')->error('Reconcile: Plugin class not found — aborting init.')
+            class_exists(\Scribe\LoggerRegistry::class)
+                ? \Scribe\LoggerRegistry::channel('reconcile')->error('Reconcile: Plugin class not found — aborting init.')
                 : error_log('Reconcile: Plugin class not found — aborting init.');
             throw new \Exception('Reconcile\Plugin class not found. Check that Plugin.php exists in the src/ directory.');
         }
 
         if (!\Reconcile\Plugin::unityIsAvailable()) {
-            function_exists('wp_log')
-                ? wp_log('reconcile')->error('Reconcile: unityIsAvailable() returned false — Unity core classes not found. Aborting init.')
+            class_exists(\Scribe\LoggerRegistry::class)
+                ? \Scribe\LoggerRegistry::channel('reconcile')->error('Reconcile: unityIsAvailable() returned false — Unity core classes not found. Aborting init.')
                 : error_log('Reconcile: unityIsAvailable() returned false — Unity core classes not found. Aborting init.');
             return;
         }
@@ -88,8 +95,8 @@ add_action('unity/loaded', function ($container) {
          */
         do_action('reconcile_loaded');
     } catch (\Exception $e) {
-        function_exists('wp_log')
-            ? wp_log('reconcile')->error('Reconcile Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('reconcile')->error('Reconcile Plugin Initialization Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Reconcile Plugin Initialization Error: ' . $e->getMessage());
 
         if (is_admin()) {
@@ -102,8 +109,8 @@ add_action('unity/loaded', function ($container) {
             });
         }
     } catch (\Throwable $e) {
-        function_exists('wp_log')
-            ? wp_log('reconcile')->critical('Reconcile Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('reconcile')->critical('Reconcile Plugin Fatal Error: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()])
             : error_log('Reconcile Plugin Fatal Error: ' . $e->getMessage());
 
         if (is_admin()) {
@@ -118,8 +125,8 @@ add_action('unity/loaded', function ($container) {
 // serve an admin page or AJAX request, log a diagnostic message.
 add_action('admin_init', function () {
     if (\Reconcile\Plugin::getContainer() === null) {
-        function_exists('wp_log')
-            ? wp_log('reconcile')->error('Container is still null at admin_init', [
+        class_exists(\Scribe\LoggerRegistry::class)
+            ? \Scribe\LoggerRegistry::channel('reconcile')->error('Container is still null at admin_init', [
                 'unity_hook_fired' => did_action('unity/loaded'),
                 'unity_class_exists' => class_exists('Unity\\Plugin'),
             ])
