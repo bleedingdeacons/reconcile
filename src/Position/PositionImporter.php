@@ -48,7 +48,8 @@ class PositionImporter
 
     public function __construct(
         ?PositionRepository $positionRepository,
-        ?PositionFactory $positionFactory
+        ?PositionFactory $positionFactory,
+        private readonly string $positionPostType
     ) {
         $this->positionRepository = $positionRepository;
         $this->positionFactory = $positionFactory;
@@ -575,7 +576,7 @@ class PositionImporter
     private function createPositionPost(string $title, string &$errorMessage = ''): int
     {
         $postId = wp_insert_post([
-            'post_type'   => 'intergroup-position',
+            'post_type'   => $this->positionPostType,
             'post_status' => 'publish',
             'post_title'  => $title,
         ], true);

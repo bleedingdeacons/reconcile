@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Reconcile\Tests\Unit;
 
+use BleedingDeacons\WpMocks\WpState;
 use function Brain\Monkey\Functions\when;
 use Mockery;
 use Reconcile\Group\GroupLookup;
@@ -65,7 +66,6 @@ function persistedMember()
 beforeEach(function () {
     $configuration = Mockery::mock(Configuration::class);
     $configuration->shouldReceive('getConfig')->andReturn([
-        'POST_TYPE' => 'intergroup-member',
         'FIELD_ANONYMOUS_NAME' => 'anonymous-name',
         'FIELD_PERSONAL_EMAIL' => 'personal-email',
         'FIELD_MOBILE_NUMBER' => 'mobile-number',
@@ -88,7 +88,8 @@ beforeEach(function () {
         $this->memberRepo,
         $this->memberFactory,
         $this->groupLookup,
-        $this->positionLookup
+        $this->positionLookup,
+        'intergroup-member'
     );
 });
 
@@ -103,7 +104,8 @@ it('creates a new member when the name is unknown', function () {
     ]));
 
     expect($result->getCreated())->toBe(1)
-        ->and($result->getSkipped())->toBe(0);
+        ->and($result->getSkipped())->toBe(0)
+        ->and(array_column(WpState::$insertedPosts, 'post_type'))->toBe(['intergroup-member']);
 });
 
 it('creates a member with 12th stepper, area and accepts', function () {

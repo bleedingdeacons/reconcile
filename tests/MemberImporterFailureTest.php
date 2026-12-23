@@ -54,7 +54,6 @@ function clearMemberInsertGlobals(): void
 beforeEach(function () {
     $this->configuration = Mockery::mock(Configuration::class);
     $this->configuration->shouldReceive('getConfig')->andReturn([
-        'POST_TYPE' => 'intergroup-member',
         'FIELD_ANONYMOUS_NAME' => 'anonymous-name',
         'FIELD_PERSONAL_EMAIL' => 'personal-email',
         'FIELD_MOBILE_NUMBER' => 'mobile-number',
@@ -79,6 +78,7 @@ beforeEach(function () {
             $this->memberFactory,
             $this->groupLookup,
             $this->positionLookup,
+            'intergroup-member',
             $revisor
         );
     };

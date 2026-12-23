@@ -71,7 +71,6 @@ beforeEach(function () {
     $this->configuration->shouldReceive('getConfig')
         ->with(Member::class)
         ->andReturn([
-            'POST_TYPE' => 'intergroup-member',
             'FIELD_ANONYMOUS_NAME' => 'about-layout-group_anonymous-name',
             'FIELD_PERSONAL_EMAIL' => 'about-layout-group_personal-email',
             'FIELD_MOBILE_NUMBER' => 'about-layout-group_mobile-number',
@@ -93,7 +92,8 @@ beforeEach(function () {
         $this->memberRepo,
         $this->memberFactory,
         $this->groupLookup,
-        $this->positionLookup
+        $this->positionLookup,
+        'intergroup-member'
     );
 });
 
@@ -105,7 +105,8 @@ describe('Null dependency handling', function () {
             null,
             $this->memberFactory,
             $this->groupLookup,
-            $this->positionLookup
+            $this->positionLookup,
+            'intergroup-member'
         );
 
         $result = $importer->import('/tmp/dummy.csv');
@@ -120,7 +121,8 @@ describe('Null dependency handling', function () {
             $this->memberRepo,
             null,
             $this->groupLookup,
-            $this->positionLookup
+            $this->positionLookup,
+            'intergroup-member'
         );
 
         $result = $importer->import('/tmp/dummy.csv');

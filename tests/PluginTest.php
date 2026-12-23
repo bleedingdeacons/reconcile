@@ -26,12 +26,14 @@ use ReflectionClass;
 use RuntimeException;
 use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Core\Interfaces\Configuration;
+use Unity\Core\Interfaces\PostTypes;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Members\Interfaces\MemberFactory;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Positions\Interfaces\PositionFactory;
 use Unity\Positions\Interfaces\PositionRepository;
+use Unity\Testing\Doubles\PostTypesStub;
 
 /*
  * Tests for the Plugin bootstrap: the Unity-container accessors (the bulk of
@@ -105,7 +107,7 @@ beforeEach(function () {
 
     // A container preseeded with mocks for every Unity leaf dependency the
     // Reconcile service closures resolve.
-    $this->fullContainer = function (): ReconcileFakeContainer {
+    $this->fullContainer = function (array $extra = []): ReconcileFakeContainer {
         return new ReconcileFakeContainer([
             Configuration::class      => $this->createMock(Configuration::class),
             MemberRepository::class   => $this->createMock(MemberRepository::class),
@@ -115,7 +117,7 @@ beforeEach(function () {
             ContactFactory::class     => $this->createMock(ContactFactory::class),
             PositionRepository::class => $this->createMock(PositionRepository::class),
             PositionFactory::class    => $this->createMock(PositionFactory::class),
-        ]);
+        ] + $extra);
     };
 });
 
@@ -189,6 +191,22 @@ it('binds and resolves every Reconcile service in registerServices()', function 
         expect($container->get($id))->toBeInstanceOf($id, "$id should resolve");
     }
 });
+
+it('creates records as the post types Unity stores them in', function (array $unity, array $expected) {
+    $container = ($this->fullContainer)($unity);
+    (new \ReflectionMethod(Plugin::class, 'registerServices'))->invoke(null, $container);
+
+    $given = static fn (string $importer, string $property): string =>
+        (new \ReflectionProperty($importer, $property))->getValue($container->get($importer));
+
+    expect([
+        $given(MemberImporter::class, 'memberPostType'),
+        $given(PositionImporter::class, 'positionPostType'),
+    ])->toBe($expected);
+})->with([
+    'as Unity names them' => [[PostTypes::class => new PostTypesStub('m', 'p')], ['m', 'p']],
+    'on a Unity that cannot say' => [[], ['intergroup-member', 'intergroup-position']],
+]);
 
 it('registers handler hooks on init() in admin', function () {
     Plugin::init(($this->fullContainer)());

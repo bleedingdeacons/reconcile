@@ -78,19 +78,19 @@ beforeEach(function () {
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): PositionImporter {
-        return new PositionImporter($this->repo, $this->factory);
+        return new PositionImporter($this->repo, $this->factory, 'intergroup-position');
     };
 });
 
 // ─── dependency + column errors ─────────────────────────────────
 describe('dependency + column errors', function () {
     it('reports a null repository as an error', function () {
-        $result = (new PositionImporter(null, $this->factory))->import(positionImportCsv(POSITION_IMPORT_HEADERS, []));
+        $result = (new PositionImporter(null, $this->factory, 'intergroup-position'))->import(positionImportCsv(POSITION_IMPORT_HEADERS, []));
         expect($result->hasErrors())->toBeTrue();
     });
 
     it('reports a null factory as an error', function () {
-        $result = (new PositionImporter($this->repo, null))->import(positionImportCsv(POSITION_IMPORT_HEADERS, []));
+        $result = (new PositionImporter($this->repo, null, 'intergroup-position'))->import(positionImportCsv(POSITION_IMPORT_HEADERS, []));
         expect($result->hasErrors())->toBeTrue();
     });
 

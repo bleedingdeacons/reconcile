@@ -74,6 +74,7 @@ class MemberImporter
         ?MemberFactory $memberFactory,
         GroupLookup $groupLookup,
         PositionLookup $positionLookup,
+        private readonly string $memberPostType,
         ?MemberRevisor $memberRevisor = null
     ) {
         $this->memberConfig = $configuration->getConfig(Member::class) ?? [];
@@ -948,7 +949,7 @@ class MemberImporter
     private function createMemberPost(string $title, string &$errorMessage = ''): int
     {
         $postId = wp_insert_post([
-            'post_type'   => 'intergroup-member',
+            'post_type'   => $this->memberPostType,
             'post_status' => 'publish',
             'post_title'  => $title,
         ], true);
