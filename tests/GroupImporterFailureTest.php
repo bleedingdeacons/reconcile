@@ -58,7 +58,7 @@ beforeEach(function () {
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): GroupImporter {
-        return new GroupImporter($this->repo, $this->factory, $this->contactFactory);
+        return new GroupImporter($this->repo, $this->factory, $this->contactFactory, 'tsml_group');
     };
 });
 

@@ -130,7 +130,8 @@ beforeEach(function () {
     $this->importer = new GroupImporter(
         $this->groupRepository,
         $this->groupFactory,
-        $this->contactFactory
+        $this->contactFactory,
+        'tsml_group'
     );
 
     // Default contact-factory behaviour — return a Contact mock

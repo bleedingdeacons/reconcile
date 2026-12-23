@@ -202,10 +202,11 @@ it('creates records as the post types Unity stores them in', function (array $un
     expect([
         $given(MemberImporter::class, 'memberPostType'),
         $given(PositionImporter::class, 'positionPostType'),
+        $given(GroupImporter::class, 'groupPostType'),
     ])->toBe($expected);
 })->with([
-    'as Unity names them' => [[PostTypes::class => new PostTypesStub('m', 'p')], ['m', 'p']],
-    'on a Unity that cannot say' => [[], ['intergroup-member', 'intergroup-position']],
+    'as Unity names them' => [[PostTypes::class => new PostTypesStub('m', 'p', 'mt', 'g')], ['m', 'p', 'g']],
+    'on a Unity that cannot say' => [[], ['intergroup-member', 'intergroup-position', 'tsml_group']],
 ]);
 
 it('registers handler hooks on init() in admin', function () {

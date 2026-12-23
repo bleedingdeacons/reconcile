@@ -48,7 +48,8 @@ class GroupImporter
     public function __construct(
         ?GroupRepository $groupRepository,
         ?GroupFactory $groupFactory,
-        ?ContactFactory $contactFactory
+        ?ContactFactory $contactFactory,
+        private readonly string $groupPostType
     ) {
         $this->groupRepository = $groupRepository;
         $this->groupFactory = $groupFactory;
@@ -380,7 +381,7 @@ class GroupImporter
     private function createGroupPost(string $title, string &$errorMessage = ''): int
     {
         $postId = wp_insert_post([
-            'post_type'   => 'intergroup-group',
+            'post_type'   => $this->groupPostType,
             'post_status' => 'publish',
             'post_title'  => $title,
         ], true);

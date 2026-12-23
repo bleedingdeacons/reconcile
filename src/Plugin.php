@@ -254,7 +254,8 @@ class Plugin
             return new GroupImporter(
                 $c->get(GroupRepository::class),
                 $c->get(GroupFactory::class),
-                $c->get(ContactFactory::class)
+                $c->get(ContactFactory::class),
+                self::postTypes($c)?->group() ?? 'tsml_group'
             );
         });
 

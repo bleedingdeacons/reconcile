@@ -58,18 +58,18 @@ beforeEach(function () {
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): GroupImporter {
-        return new GroupImporter($this->repo, $this->factory, $this->contactFactory);
+        return new GroupImporter($this->repo, $this->factory, $this->contactFactory, 'tsml_group');
     };
 });
 
 it('reports a null repository as an error', function () {
-    $result = (new GroupImporter(null, $this->factory, $this->contactFactory))
+    $result = (new GroupImporter(null, $this->factory, $this->contactFactory, 'tsml_group'))
         ->import(groupRowsCsv(GROUP_ROWS_HEADERS, []));
     expect($result->hasErrors())->toBeTrue();
 });
 
 it('reports a null factory as an error', function () {
-    $result = (new GroupImporter($this->repo, null, $this->contactFactory))
+    $result = (new GroupImporter($this->repo, null, $this->contactFactory, 'tsml_group'))
         ->import(groupRowsCsv(GROUP_ROWS_HEADERS, []));
     expect($result->hasErrors())->toBeTrue();
 });
@@ -166,7 +166,9 @@ it('creates a new group with contacts', function () {
     );
 
     expect($result->getCreated())->toBe(1)
-        ->and($result->getSkipped())->toBe(0);
+        ->and($result->getSkipped())->toBe(0)
+        // The only post type tsml-for-unity reads groups from.
+        ->and(array_column(WpState::$insertedPosts, 'post_type'))->toBe(['tsml_group']);
 });
 
 it('skips a create whose post insert fails', function () {
