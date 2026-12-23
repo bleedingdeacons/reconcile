@@ -30,9 +30,11 @@ use Unity\Core\Interfaces\PostTypes;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Positions\Interfaces\PositionFactory;
 use Unity\Positions\Interfaces\PositionRepository;
+use Unity\Testing\Doubles\InMemoryMemberFinder;
 use Unity\Testing\Doubles\PostTypesStub;
 
 /*
@@ -111,6 +113,7 @@ beforeEach(function () {
         return new ReconcileFakeContainer([
             Configuration::class      => $this->createMock(Configuration::class),
             MemberRepository::class   => $this->createMock(MemberRepository::class),
+            MemberFinder::class       => new InMemoryMemberFinder(),
             MemberFactory::class      => $this->createMock(MemberFactory::class),
             GroupRepository::class    => $this->createMock(GroupRepository::class),
             GroupFactory::class       => $this->createMock(GroupFactory::class),

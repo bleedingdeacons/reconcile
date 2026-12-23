@@ -28,11 +28,11 @@ use Reconcile\Admin\GroupsAdmin;
 use Reconcile\Admin\MembersAdmin;
 use Reconcile\Admin\PositionsAdmin;
 use Unity\Contacts\Interfaces\ContactFactory;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Core\Interfaces\PostTypes;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
 use Unity\Positions\Interfaces\PositionFactory;
@@ -268,8 +268,8 @@ class Plugin
         // --- Member services ---
         $container->register(MemberImporter::class, function (ContainerInterface $c) {
             return new MemberImporter(
-                $c->get(Configuration::class),
                 $c->get(MemberRepository::class),
+                $c->has(MemberFinder::class) ? $c->get(MemberFinder::class) : null,
                 $c->get(MemberFactory::class),
                 $c->get(GroupLookup::class),
                 $c->get(PositionLookup::class),

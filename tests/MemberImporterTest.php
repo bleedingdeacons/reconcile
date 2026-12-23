@@ -9,9 +9,9 @@ use Reconcile\Group\GroupLookup;
 use Reconcile\Member\MemberImporter;
 use Mockery;
 use Reconcile\Position\PositionLookup;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 
 /*
@@ -67,17 +67,8 @@ dataset('GSR truthy values', [
 ]);
 
 beforeEach(function () {
-    $this->configuration = Mockery::mock(Configuration::class);
-    $this->configuration->shouldReceive('getConfig')
-        ->with(Member::class)
-        ->andReturn([
-            'FIELD_ANONYMOUS_NAME' => 'about-layout-group_anonymous-name',
-            'FIELD_PERSONAL_EMAIL' => 'about-layout-group_personal-email',
-            'FIELD_MOBILE_NUMBER' => 'about-layout-group_mobile-number',
-        ])
-        ->byDefault();
-
     $this->memberRepo = Mockery::mock(MemberRepository::class);
+    $this->memberFinder = Mockery::mock(MemberFinder::class);
     $this->memberFactory = Mockery::mock(MemberFactory::class);
     $this->groupLookup = Mockery::mock(GroupLookup::class);
     $this->positionLookup = Mockery::mock(PositionLookup::class);
@@ -88,8 +79,8 @@ beforeEach(function () {
     $this->positionLookup->shouldReceive('getUnresolvedNames')->andReturn([])->byDefault();
 
     $this->importer = new MemberImporter(
-        $this->configuration,
         $this->memberRepo,
+        $this->memberFinder,
         $this->memberFactory,
         $this->groupLookup,
         $this->positionLookup,
@@ -101,8 +92,8 @@ beforeEach(function () {
 describe('Null dependency handling', function () {
     it('returns an error when the member repository is null', function () {
         $importer = new MemberImporter(
-            $this->configuration,
             null,
+            $this->memberFinder,
             $this->memberFactory,
             $this->groupLookup,
             $this->positionLookup,
@@ -115,10 +106,29 @@ describe('Null dependency handling', function () {
             ->and($result->getErrors()[0])->toContain('MemberRepository');
     });
 
+    it('imports nothing when names cannot be looked up', function () {
+        // Every row that gives only a name would otherwise be created again.
+        $this->memberRepo->shouldNotReceive('save');
+        $importer = new MemberImporter(
+            $this->memberRepo,
+            null,
+            $this->memberFactory,
+            $this->groupLookup,
+            $this->positionLookup,
+            'intergroup-member'
+        );
+
+        $result = $importer->import('/tmp/dummy.csv');
+
+        expect($result->getErrors())->toBe([
+            'Unity MemberFinder is not available. Please update Unity and TSML for Unity.',
+        ]);
+    });
+
     it('returns an error when the member factory is null', function () {
         $importer = new MemberImporter(
-            $this->configuration,
             $this->memberRepo,
+            $this->memberFinder,
             null,
             $this->groupLookup,
             $this->positionLookup,
@@ -164,7 +174,7 @@ describe('Dry run', function () {
         $this->positionLookup->shouldReceive('resolve')->with('')->andReturn(0);
 
         // No existing members
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         // Repository and factory should NOT be called for persistence
         $this->memberRepo->shouldNotReceive('save');
@@ -215,7 +225,7 @@ describe('Row skipping', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->with('Secretary')->andReturn(100);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -235,7 +245,7 @@ describe('Row skipping', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->with('Secretary')->andReturn(100);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -258,7 +268,7 @@ describe('Date parsing', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(100);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -291,7 +301,7 @@ describe('Unresolved group/position warnings', function () {
         $this->groupLookup->shouldReceive('resolve')->with('Unknown Group')->andReturn(0);
         $this->positionLookup->shouldReceive('resolve')->with('')->andReturn(0);
         $this->groupLookup->shouldReceive('getUnresolvedNames')->andReturn(['Unknown Group']);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -313,7 +323,7 @@ describe('Unresolved group/position warnings', function () {
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->with('Fake Position')->andReturn(0);
         $this->positionLookup->shouldReceive('getUnresolvedNames')->andReturn(['Fake Position']);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -347,7 +357,7 @@ describe('Create vs update', function () {
         $existingMember->shouldReceive('getIntergroupPositionRotation')->andReturn('');
         $existingMember->shouldReceive('getMeetingPO')->andReturn(null);
 
-        $this->memberRepo->shouldReceive('findAll')->andReturn([$existingMember]);
+        $this->memberFinder->shouldReceive('find')->andReturn([$existingMember]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -402,8 +412,8 @@ describe('Member ID lookup', function () {
 
         $this->memberRepo->shouldReceive('findById')->with(42)->andReturn($existingMember);
 
-        // findAll should NOT be called for member lookup when ID is provided
-        $this->memberRepo->shouldNotReceive('findAll');
+        // find should NOT be called for member lookup when ID is provided
+        $this->memberFinder->shouldNotReceive('find');
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -466,7 +476,7 @@ describe('Member ID lookup', function () {
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
 
         // No existing member — should count as a create
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         // findById should NOT be called when member_id is empty
         $this->memberRepo->shouldNotReceive('findById');
@@ -494,7 +504,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->with('')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -522,7 +532,7 @@ describe('12th Stepper / Area / Accepts', function () {
         // counts without building), so createNew is exercised on a persisting
         // path. The parsed 12th-stepper/area/accepts values are computed the
         // same way whether the member is created or updated.
-        $this->memberRepo->shouldReceive('findAll')->andReturn([existingImportedMember()]);
+        $this->memberFinder->shouldReceive('find')->andReturn([existingImportedMember()]);
         $this->memberRepo->shouldReceive('save')->andReturn(true);
 
         $capturedNamed = null;
@@ -573,7 +583,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -600,7 +610,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -620,7 +630,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -642,7 +652,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+        $this->memberFinder->shouldReceive('find')->andReturn([]);
 
         $result = $this->importer->import($path, dryRun: true);
 
@@ -663,7 +673,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([existingImportedMember()]);
+        $this->memberFinder->shouldReceive('find')->andReturn([existingImportedMember()]);
         $this->memberRepo->shouldReceive('save')->andReturn(true);
 
         $capturedArgs = null;
@@ -701,7 +711,7 @@ describe('12th Stepper / Area / Accepts', function () {
 
         $this->groupLookup->shouldReceive('resolve')->andReturn(10);
         $this->positionLookup->shouldReceive('resolve')->andReturn(0);
-        $this->memberRepo->shouldReceive('findAll')->andReturn([existingImportedMember()]);
+        $this->memberFinder->shouldReceive('find')->andReturn([existingImportedMember()]);
         $this->memberRepo->shouldReceive('save')->andReturn(true);
 
         $capturedArgs = null;

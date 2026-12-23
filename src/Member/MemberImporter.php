@@ -14,11 +14,13 @@ use Reconcile\Core\SpreadsheetReader;
 use Reconcile\Group\GroupLookup;
 use Reconcile\Position\PositionLookup;
 use RuntimeException;
-use Unity\Core\Interfaces\Configuration;
+use Unity\Core\Page;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
+use Unity\Members\MemberQuery;
 use Unity\Members\PreferredContact;
 
 /**
@@ -65,19 +67,16 @@ class MemberImporter
     private PositionLookup $positionLookup;
     private MemberColumnMapper $columnMapper;
     private SpreadsheetReader $reader;
-    /** @var array<string, mixed> */
-    private readonly array $memberConfig;
 
     public function __construct(
-        Configuration $configuration,
         ?MemberRepository $memberRepository,
+        private readonly ?MemberFinder $memberFinder,
         ?MemberFactory $memberFactory,
         GroupLookup $groupLookup,
         PositionLookup $positionLookup,
         private readonly string $memberPostType,
         ?MemberRevisor $memberRevisor = null
     ) {
-        $this->memberConfig = $configuration->getConfig(Member::class) ?? [];
         $this->memberRepository = $memberRepository;
         $this->memberFactory = $memberFactory;
         $this->memberRevisor = $memberRevisor;
@@ -130,6 +129,13 @@ class MemberImporter
 
         if ($this->memberRepository === null) {
             $result->addError('Unity MemberRepository is not available. Is Unity fully configured?');
+            return $result;
+        }
+
+        // Without it no name could be looked up, and every row that gives only a
+        // name would be imported as somebody new.
+        if ($this->memberFinder === null) {
+            $result->addError('Unity MemberFinder is not available. Please update Unity and TSML for Unity.');
             return $result;
         }
 
@@ -776,23 +782,16 @@ class MemberImporter
      */
     private function findExistingMember(string $anonymousName): ?Member
     {
-        if ($this->memberRepository === null) {
+        if ($this->memberFinder === null) {
             return null;
         }
 
         try {
-            $members = $this->memberRepository->findAll([
-                'meta_query' => [
-                    [
-                        'key'     => $this->memberConfig['FIELD_ANONYMOUS_NAME'],
-                        'value'   => $anonymousName,
-                        'compare' => '=',
-                    ],
-                ],
-                'numberposts' => 1,
-            ]);
+            $members = $this->memberFinder->find(
+                new MemberQuery(anonymousName: $anonymousName, page: new Page(1, 1))
+            );
 
-            return !empty($members) ? $members[0] : null;
+            return $members[0] ?? null;
         } catch (\Exception $e) {
             \Reconcile\Plugin::logError('Reconcile: Error finding member by name: ' . $e->getMessage(), ['exception' => $e->getMessage(), 'trace' => $e->getTraceAsString()]);
             return null;
