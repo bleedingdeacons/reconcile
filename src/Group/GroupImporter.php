@@ -12,8 +12,10 @@ if (!defined('ABSPATH')) {
 use Reconcile\Core\OperationResult;
 use Reconcile\Core\SpreadsheetReader;
 use RuntimeException;
+use Unity\Contacts\Interfaces\Contact;
 use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Groups\Interfaces\Group;
+use Unity\Groups\Interfaces\GroupContactWriter;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 
@@ -49,6 +51,7 @@ class GroupImporter
         ?GroupRepository $groupRepository,
         ?GroupFactory $groupFactory,
         ?ContactFactory $contactFactory,
+        private readonly ?GroupContactWriter $contactWriter,
         private readonly string $groupPostType
     ) {
         $this->groupRepository = $groupRepository;
@@ -81,6 +84,12 @@ class GroupImporter
         if ($this->groupFactory === null) {
             \Reconcile\Plugin::logError('Reconcile GroupImporter: GroupFactory is null.');
             $result->addError('Unity GroupFactory is not available. Is Unity fully configured?');
+            return $result;
+        }
+
+        if ($this->contactFactory === null || $this->contactWriter === null) {
+            \Reconcile\Plugin::logError('Reconcile GroupImporter: Nothing can write contacts.');
+            $result->addError('Unity GroupContactWriter is not available. Please update Unity and TSML for Unity.');
             return $result;
         }
 
@@ -396,7 +405,7 @@ class GroupImporter
     }
 
     /**
-     * Save meta fields for a newly created group post.
+     * Save the email and contacts of a newly created group post.
      *
      * @param int $postId The WordPress post ID
      * @param array<string, string> $rowData The imported row data
@@ -418,7 +427,7 @@ class GroupImporter
         });
 
         try {
-            $this->saveMetaFields($postId, $rowData, $contacts);
+            $this->saveContactDetails($postId, $rowData, $contacts);
             return true;
         } catch (\Throwable $e) {
             $errorMessage = $e->getMessage();
@@ -477,7 +486,7 @@ class GroupImporter
                 }
             }
 
-            $this->saveMetaFields($postId, $rowData, $contacts);
+            $this->saveContactDetails($postId, $rowData, $contacts);
 
             // Re-read after writes so the diff sees what actually
             // landed. Repository may be null in edge configurations
@@ -500,31 +509,32 @@ class GroupImporter
     }
 
     /**
-     * Save meta fields for a group post.
+     * Save a group's email and contacts. Contacts the row leaves out are cleared.
      *
      * @param int $postId The WordPress post ID
      * @param array<string, string> $rowData The imported row data
      * @param array<int, array{name: string, email: string, phone: string}> $contacts
+     * @throws RuntimeException When they could not be saved.
      */
-    private function saveMetaFields(
+    private function saveContactDetails(
         int $postId,
         array $rowData,
         array $contacts
     ): void {
-        update_post_meta($postId, 'email', $rowData['email']);
+        $factory = $this->contactFactory;
+        $writer = $this->contactWriter;
+        if ($factory === null || $writer === null) {
+            throw new RuntimeException('Nothing can write contacts.');
+        }
 
-        // Save contacts (clear all 3 slots then fill)
-        for ($i = 1; $i <= 3; $i++) {
-            $contactIndex = $i - 1;
-            if (isset($contacts[$contactIndex])) {
-                update_post_meta($postId, "contact_{$i}_name", $contacts[$contactIndex]['name']);
-                update_post_meta($postId, "contact_{$i}_email", $contacts[$contactIndex]['email']);
-                update_post_meta($postId, "contact_{$i}_phone", $contacts[$contactIndex]['phone']);
-            } else {
-                update_post_meta($postId, "contact_{$i}_name", '');
-                update_post_meta($postId, "contact_{$i}_email", '');
-                update_post_meta($postId, "contact_{$i}_phone", '');
-            }
+        $saved = $writer->saveEmail($postId, $rowData['email'])
+            && $writer->saveContacts($postId, array_map(
+                static fn (array $contact): Contact => $factory->create($contact['name'], $contact['email'], $contact['phone']),
+                $contacts
+            ));
+
+        if (!$saved) {
+            throw new RuntimeException("Group {$postId} was not there to save its contacts to.");
         }
     }
 }

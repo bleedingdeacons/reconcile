@@ -29,6 +29,7 @@ use Reconcile\Admin\MembersAdmin;
 use Reconcile\Admin\PositionsAdmin;
 use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Core\Interfaces\PostTypes;
+use Unity\Groups\Interfaces\GroupContactWriter;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Members\Interfaces\MemberFactory;
@@ -255,6 +256,7 @@ class Plugin
                 $c->get(GroupRepository::class),
                 $c->get(GroupFactory::class),
                 $c->get(ContactFactory::class),
+                $c->has(GroupContactWriter::class) ? $c->get(GroupContactWriter::class) : null,
                 self::postTypes($c)?->group() ?? 'tsml_group'
             );
         });

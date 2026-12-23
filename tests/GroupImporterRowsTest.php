@@ -13,6 +13,7 @@ use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
+use Unity\Testing\Doubles\InMemoryGroupContactWriter;
 
 /*
  * Row-level and dependency tests for GroupImporter (the changing-event
@@ -55,23 +56,57 @@ beforeEach(function () {
     $this->repo = Mockery::mock(GroupRepository::class);
     $this->factory = Mockery::mock(GroupFactory::class);
     $this->contactFactory = Mockery::mock(ContactFactory::class);
+    $this->contactFactory->shouldReceive('create')->andReturnUsing(
+        static function (string $name, string $email, string $phone): Contact {
+            $contact = Mockery::mock(Contact::class);
+            $contact->allows(['getName' => $name, 'getEmail' => $email, 'getPhone' => $phone]);
+            return $contact;
+        }
+    );
+    $this->contactWriter = new InMemoryGroupContactWriter();
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): GroupImporter {
-        return new GroupImporter($this->repo, $this->factory, $this->contactFactory, 'tsml_group');
+        return new GroupImporter($this->repo, $this->factory, $this->contactFactory, $this->contactWriter, 'tsml_group');
     };
 });
 
 it('reports a null repository as an error', function () {
-    $result = (new GroupImporter(null, $this->factory, $this->contactFactory, 'tsml_group'))
+    $result = (new GroupImporter(null, $this->factory, $this->contactFactory, $this->contactWriter, 'tsml_group'))
         ->import(groupRowsCsv(GROUP_ROWS_HEADERS, []));
     expect($result->hasErrors())->toBeTrue();
 });
 
 it('reports a null factory as an error', function () {
-    $result = (new GroupImporter($this->repo, null, $this->contactFactory, 'tsml_group'))
+    $result = (new GroupImporter($this->repo, null, $this->contactFactory, $this->contactWriter, 'tsml_group'))
         ->import(groupRowsCsv(GROUP_ROWS_HEADERS, []));
     expect($result->hasErrors())->toBeTrue();
+});
+
+it('stops when nothing can write contacts, on a dry run too', function (bool $dryRun) {
+    $this->contactWriter = null;
+
+    $result = ($this->importer)()->import('unread.csv', $dryRun);
+
+    expect($result->getErrors())
+        ->toBe(['Unity GroupContactWriter is not available. Please update Unity and TSML for Unity.']);
+})->with(['for real' => [false], 'dry run' => [true]]);
+
+it('replaces the email and contacts of the group it updates', function () {
+    $this->repo->shouldReceive('findById')->with(5)->andReturn(importedGroup(5));
+
+    $result = ($this->importer)()->import(groupRowsCsv(
+        ['Group ID', 'Group Email', 'Contact 1 Name', 'Contact 2 Name', 'Contact 2 Phone', 'Contact 3 Email'],
+        [['5', 'g@example.com', '', 'Sam', '555', 'kim@example.com']]
+    ));
+
+    // The first is empty, so the other two move up.
+    expect($result->getUpdated())->toBe(1)
+        ->and($this->contactWriter->emails)->toBe([5 => 'g@example.com'])
+        ->and(array_map(
+            static fn (Contact $contact): array => [$contact->getName(), $contact->getEmail(), $contact->getPhone()],
+            $this->contactWriter->contacts[5]
+        ))->toBe([['Sam', '', '555'], ['', 'kim@example.com', '']]);
 });
 
 it('reports a missing email column as an error', function () {
