@@ -242,10 +242,18 @@ class MemberImporter
                 // labels (Male/Female/Non-Binary/All) to ACF stored values;
                 // unknown labels reject the row to avoid silently dropping
                 // intent that the spreadsheet author clearly meant something by.
-                $isTwelfthStepper = $this->parseBool($rowData['is_twelfth_stepper']);
+                //
+                // Each is null when the file has no such column, which leaves an
+                // existing member's value as it is. A blank cell in a column the
+                // file does have still means No, or empty.
+                $isTwelfthStepper = in_array('is_twelfth_stepper', $mapping, true)
+                    ? $this->parseBool($rowData['is_twelfth_stepper'])
+                    : null;
                 $unknownAccepts = [];
-                $accepts = $this->parseAcceptsList($rowData['accepts'], $unknownAccepts);
-                $area = trim($rowData['area']);
+                $accepts = in_array('accepts', $mapping, true)
+                    ? $this->parseAcceptsList($rowData['accepts'], $unknownAccepts)
+                    : null;
+                $area = in_array('area', $mapping, true) ? trim($rowData['area']) : null;
 
                 if (!empty($unknownAccepts)) {
                     $allowed = implode(', ', self::getAcceptedAcceptsLabels());
@@ -257,29 +265,6 @@ class MemberImporter
                         $this->buildRowDetails($rowData, $homeGroupId, $intergroupPositionId)
                     );
                     continue;
-                }
-
-                // ACF makes member-area and member-accepts conditional on
-                // is-twelfth-stepper == 1. If the spreadsheet has values for
-                // those fields but the 12th-stepper flag is false/blank, we
-                // clear them (so they don't sit as orphan data) and warn
-                // the operator so they can correct the source if needed.
-                if (!$isTwelfthStepper && ($area !== '' || !empty($accepts))) {
-                    $cleared = [];
-                    if ($area !== '') {
-                        $cleared[] = 'Area';
-                    }
-                    if (!empty($accepts)) {
-                        $cleared[] = 'Accepts';
-                    }
-                    $result->addWarning(
-                        "Row {$lineNumber}: 12th Stepper is not set, so "
-                        . implode(' and ', $cleared) . " "
-                        . (count($cleared) === 1 ? 'was' : 'were')
-                        . ' cleared.'
-                    );
-                    $area = '';
-                    $accepts = [];
                 }
 
                 // Resolve the target member:
@@ -313,6 +298,35 @@ class MemberImporter
                 } else {
                     // No Member ID supplied — fall back to anonymous name lookup
                     $existingMember = $this->findExistingMember($rowData['anonymous_name']);
+                }
+
+                // ACF makes member-area and member-accepts conditional on
+                // is-twelfth-stepper == 1. If the spreadsheet has values for
+                // those fields but the member is not a 12th stepper, we clear
+                // them (so they don't sit as orphan data) and warn the operator
+                // so they can correct the source if needed. Without a 12th
+                // Stepper column, what the member already is decides it.
+                $hasArea = $area !== null && $area !== '';
+                $hasAccepts = $accepts !== null && $accepts !== [];
+                if (
+                    ($hasArea || $hasAccepts)
+                    && !($isTwelfthStepper ?? $existingMember?->isTwelfthStepper() ?? false)
+                ) {
+                    $cleared = [];
+                    if ($hasArea) {
+                        $cleared[] = 'Area';
+                        $area = '';
+                    }
+                    if ($hasAccepts) {
+                        $cleared[] = 'Accepts';
+                        $accepts = [];
+                    }
+                    $result->addWarning(
+                        "Row {$lineNumber}: 12th Stepper is not set, so "
+                        . implode(' and ', $cleared) . " "
+                        . (count($cleared) === 1 ? 'was' : 'were')
+                        . ' cleared.'
+                    );
                 }
 
                 // Full context for persistence failures
@@ -498,9 +512,10 @@ class MemberImporter
      * @param string|null $positionRotation Parsed rotation date (null if not yet parsed)
      * @param bool|null $isGSR Parsed GSR boolean (null if not yet parsed)
      * @param int|null $existingMemberId Existing member post ID if updating (null if not checked yet)
-     * @param bool|null $isTwelfthStepper Parsed 12th-stepper boolean (null if not yet parsed)
-     * @param string|null $area Parsed area (null if not yet parsed, post-clear-on-false)
-     * @param array<int, string>|null $accepts Parsed accepts (null if not yet parsed, post-clear-on-false)
+     * @param bool|null $isTwelfthStepper Parsed 12th-stepper boolean (null if not yet parsed, or not in the file)
+     * @param string|null $area Parsed area (null if not yet parsed, or not in the file; post-clear-on-false)
+     * @param array<int, string>|null $accepts Parsed accepts (null if not yet parsed, or not in the file;
+     *                                         post-clear-on-false)
      * @return array<string, string>
      */
     private function buildRowDetails(
@@ -825,10 +840,12 @@ class MemberImporter
      * @param int $intergroupPositionId Resolved intergroup position post ID
      * @param string $positionRotation Position rotation value from spreadsheet
      * @param bool $isGSR Parsed GSR status
-     * @param bool $isTwelfthStepper Parsed 12th-stepper status
-     * @param string $area Geographic area covered (already cleared if not a 12th-stepper)
-     * @param array<int, string> $accepts ACF stored values for accepted call groups
-     *                                    (already cleared if not a 12th-stepper)
+     * @param bool|null $isTwelfthStepper Parsed 12th-stepper status (null if the file has no such column)
+     * @param string|null $area Geographic area covered (already cleared if not a 12th-stepper;
+     *                          null if the file has no such column)
+     * @param array<int, string>|null $accepts ACF stored values for accepted call groups
+     *                                         (already cleared if not a 12th-stepper;
+     *                                         null if the file has no such column)
      * @param Member|null $existing Existing member for field preservation
      */
     private function buildMember(
@@ -838,9 +855,9 @@ class MemberImporter
         int $intergroupPositionId,
         string $positionRotation,
         bool $isGSR,
-        bool $isTwelfthStepper,
-        string $area,
-        array $accepts,
+        ?bool $isTwelfthStepper,
+        ?string $area,
+        ?array $accepts,
         ?Member $existing = null
     ): Member {
         // Updating an existing member: name only the fields this import
@@ -869,6 +886,7 @@ class MemberImporter
                     ? $rowData['landline_number']
                     : null,
                 preferredContact: self::parsePreferredContact($rowData['preferred_contact']),
+                // Null when the file has no such column: leave it alone.
                 twelfthStepper: $isTwelfthStepper,
                 area: $area,
                 accepts: $accepts
@@ -877,7 +895,8 @@ class MemberImporter
 
         // Creating a member: there is no prior state, so createNew()'s
         // defaults are the correct starting values for everything the import
-        // does not supply.
+        // does not supply. $existing is set here only when no revisor is bound,
+        // and then the columns the file lacks still keep their values.
         return $this->memberFactory()->createNew(
             id: $id,
             anonymousName: $rowData['anonymous_name'],
@@ -892,9 +911,9 @@ class MemberImporter
             // would settle on for a member with no landline.
             preferredContact: self::parsePreferredContact($rowData['preferred_contact'])
                 ?? PreferredContact::Mobile,
-            twelfthStepper: $isTwelfthStepper,
-            area: $area,
-            accepts: $accepts
+            twelfthStepper: $isTwelfthStepper ?? $existing?->isTwelfthStepper() ?? false,
+            area: $area ?? $existing?->getArea() ?? '',
+            accepts: $accepts ?? $existing?->getAccepts() ?? []
         );
     }
 

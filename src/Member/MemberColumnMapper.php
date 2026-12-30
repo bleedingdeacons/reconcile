@@ -118,6 +118,10 @@ class MemberColumnMapper
      * that omits them leaves both fields untouched on the members it
      * updates.
      *
+     * is_twelfth_stepper, area and accepts are optional in the same way: a
+     * file without one of those columns leaves that field untouched. With the
+     * column there, a blank cell means No, or empty.
+     *
      * @var string[]
      */
     private const REQUIRED = [

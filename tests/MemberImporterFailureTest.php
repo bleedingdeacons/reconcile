@@ -242,3 +242,107 @@ it('leaves both contact fields alone for a spreadsheet without those columns', f
         ->and($captured[10])->toBeNull('landline left alone')
         ->and($captured[11])->toBeNull('preferred contact left alone');
 });
+
+// The same regression for the 12th-step fields: a file without those columns
+// used to turn the flag off and clear the area and the accepted calls on
+// every member it matched.
+describe('a file without all of the 12th-step columns', function () {
+    /**
+     * Import one row for member 42 and return the 12th Stepper, Area and
+     * Accepts values handed to revise(), where null means "keep".
+     *
+     * @param array<string, string> $extra Extra column => cell
+     * @return array{0: ?bool, 1: ?string, 2: ?array<int, string>, 3: string[]}
+     */
+    function reviseTwelfthStep(object $test, array $extra, bool $alreadyStepper): array
+    {
+        $existing = Mockery::mock(Member::class);
+        $existing->shouldReceive('getId')->andReturn(42);
+        $existing->shouldReceive('isTwelfthStepper')->andReturn($alreadyStepper);
+        $test->memberRepo->shouldReceive('findById')->with(42)->andReturn($existing);
+        $test->memberRepo->shouldReceive('save')->once()->andReturn(true);
+
+        $captured = [];
+        $revisor = Mockery::mock(MemberRevisor::class);
+        $revisor->shouldReceive('revise')->once()->andReturnUsing(
+            function (Member $base, ...$args) use (&$captured) {
+                $captured = $args;
+                return $base;
+            }
+        );
+
+        $path = tempnam(sys_get_temp_dir(), 'mem_step_') . '.csv';
+        $handle = fopen($path, 'w');
+        fputcsv($handle, [...MEMBER_FAILURE_HEADERS, ...array_keys($extra)], ',', '"', '');
+        fputcsv(
+            $handle,
+            ['42', 'Existing', '', 'e@example.com', '555', 'no', '', '', ...array_values($extra)],
+            ',',
+            '"',
+            ''
+        );
+        fclose($handle);
+
+        $result = ($test->importer)($revisor)->import($path);
+        unlink($path);
+
+        // Positions as revise() declares them, less $base.
+        $names = array_map(
+            static fn (\ReflectionParameter $p): string => $p->getName(),
+            array_slice((new \ReflectionMethod(MemberRevisor::class, 'revise'))->getParameters(), 1)
+        );
+        $value = static fn (string $name): mixed => $captured[$name]
+            ?? $captured[array_search($name, $names, true)]
+            ?? null;
+
+        return [$value('twelfthStepper'), $value('area'), $value('accepts'), $result->getWarnings()];
+    }
+
+    it('leaves all three alone when it has none of them', function () {
+        expect(reviseTwelfthStep($this, [], true))->toBe([null, null, null, []]);
+    });
+
+    it('still reads a blank cell as No, or empty, when the columns are there', function () {
+        expect(reviseTwelfthStep($this, ['12th Stepper' => '', 'Area' => '', 'Accepts' => ''], true))
+            ->toBe([false, '', [], []]);
+    });
+
+    it('leaves Area and Accepts alone when only 12th Stepper is there', function () {
+        expect(reviseTwelfthStep($this, ['12th Stepper' => 'no'], true))->toBe([false, null, null, []]);
+    });
+
+    it('takes a new Area for a member who is already a 12th stepper', function () {
+        expect(reviseTwelfthStep($this, ['Area' => 'Bath'], true))->toBe([null, 'Bath', null, []]);
+    });
+
+    it('clears an Area, and says so, for a member who is not a 12th stepper', function () {
+        [$stepper, $area, $accepts, $warnings] = reviseTwelfthStep($this, ['Area' => 'Bath'], false);
+
+        expect([$stepper, $area, $accepts])->toBe([null, '', null])
+            ->and($warnings)->toBe(['Row 2: 12th Stepper is not set, so Area was cleared.']);
+    });
+});
+
+it('keeps the 12th-step fields without a revisor too', function () {
+    $existing = Mockery::mock(Member::class);
+    $existing->shouldReceive('getId')->andReturn(42);
+    $existing->shouldReceive('isTwelfthStepper')->andReturn(true);
+    $existing->shouldReceive('getArea')->andReturn('Bath');
+    $existing->shouldReceive('getAccepts')->andReturn(['accepts-male']);
+    $this->memberRepo->shouldReceive('findById')->with(42)->andReturn($existing);
+    $this->memberRepo->shouldReceive('save')->once()->andReturn(true);
+
+    $captured = [];
+    $this->memberFactory->shouldReceive('createNew')->once()->andReturnUsing(
+        function (...$args) use (&$captured) {
+            $captured = $args;
+            return failingMember();
+        }
+    );
+
+    ($this->importer)()->import(memberFailureCsv([
+        ['42', 'Existing', '', 'e@example.com', '555', 'no', '', ''],
+    ]));
+
+    expect($captured)->toContain('Bath')->toContain(['accepts-male'])->toContain(true);
+});

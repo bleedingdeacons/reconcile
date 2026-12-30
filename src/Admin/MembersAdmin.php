@@ -215,6 +215,18 @@ class MembersAdmin
             'is_gsr' => 'Boolean — recognised as <strong>true</strong>: '
                 . implode(', ', $truthyCodes)
                 . '. Everything else is treated as <strong>false</strong>.',
+            'is_twelfth_stepper' => 'Optional — true and false are recognised as for GSR Status. '
+                . 'Without this column, existing members keep what they have. '
+                . 'With it, a blank cell means <strong>false</strong>.',
+            'area' => 'Optional — without this column, existing members keep what they have. '
+                . 'With it, a blank cell clears the area.',
+            'accepts' => 'Optional — separate several with <code>|</code>, from: '
+                . implode(', ', array_map(
+                    fn($v) => '<code>' . esc_html($v) . '</code>',
+                    MemberImporter::getAcceptedAcceptsLabels()
+                ))
+                . '. Without this column, existing members keep what they have. '
+                . 'With it, a blank cell clears the list.',
         ];
     }
 }
