@@ -77,7 +77,7 @@ beforeEach(function () {
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): PositionImporter {
-        return new PositionImporter($this->repo, $this->factory);
+        return new PositionImporter($this->repo, $this->factory, 'intergroup-position');
     };
 });
 
@@ -176,7 +176,7 @@ it('skips a name that resolves but cannot be loaded', function () {
     // from that ID — a data-integrity skip, not a create.
     $this->repo->shouldReceive('findById')->with(7)->andReturn(null);
 
-    $importer = new PositionImporter(positionRepoResolving('Chair', 7), $this->factory);
+    $importer = new PositionImporter(positionRepoResolving('Chair', 7), $this->factory, 'intergroup-position');
     $result = $importer->import(positionFailureCsv([
         ['', 'Chair', 'chair@example.com', '24', '3', 'Desc', 'Summary'],
     ]));

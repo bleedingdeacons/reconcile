@@ -7,10 +7,13 @@ namespace Reconcile\Tests\Unit;
 use function Brain\Monkey\Functions\when;
 use Mockery;
 use Reconcile\Group\GroupImporter;
+use Unity\Contacts\Interfaces\Contact;
 use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Groups\Interfaces\Group;
+use Unity\Groups\Interfaces\GroupContactWriter;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
+use Unity\Testing\Doubles\InMemoryGroupContactWriter;
 
 /*
  * GroupImporter failure branches: an unreadable file, and the WordPress
@@ -55,10 +58,18 @@ beforeEach(function () {
     $this->repo = Mockery::mock(GroupRepository::class);
     $this->factory = Mockery::mock(GroupFactory::class);
     $this->contactFactory = Mockery::mock(ContactFactory::class);
+    $this->contactFactory->shouldReceive('create')->andReturnUsing(
+        static function (string $name, string $email, string $phone): Contact {
+            $contact = Mockery::mock(Contact::class);
+            $contact->allows(['getName' => $name, 'getEmail' => $email, 'getPhone' => $phone]);
+            return $contact;
+        }
+    );
+    $this->contactWriter = new InMemoryGroupContactWriter();
     $this->repo->shouldReceive('findAll')->andReturn([])->byDefault();
 
     $this->importer = function (): GroupImporter {
-        return new GroupImporter($this->repo, $this->factory, $this->contactFactory);
+        return new GroupImporter($this->repo, $this->factory, $this->contactFactory, $this->contactWriter, 'tsml_group');
     };
 });
 
@@ -115,9 +126,8 @@ it('skips a row whose post update returns a WP_Error', function () {
 });
 
 it('skips a create whose meta write throws', function () {
-    when('update_post_meta')->alias(static function (): bool {
-        throw new \RuntimeException('meta write failed');
-    });
+    $this->contactWriter = Mockery::mock(GroupContactWriter::class);
+    $this->contactWriter->shouldReceive('saveEmail')->andThrow(new \RuntimeException('meta write failed'));
     $this->factory->shouldReceive('createNew')->andReturn(failingGroup(0))->byDefault();
 
     $result = ($this->importer)()->import(groupFailureCsv([GROUP_FAILURE_CREATE_ROW]));
@@ -127,9 +137,8 @@ it('skips a create whose meta write throws', function () {
 });
 
 it('skips an update whose meta write throws', function () {
-    when('update_post_meta')->alias(static function (): bool {
-        throw new \RuntimeException('meta write failed');
-    });
+    $this->contactWriter = Mockery::mock(GroupContactWriter::class);
+    $this->contactWriter->shouldReceive('saveEmail')->andThrow(new \RuntimeException('meta write failed'));
     $this->repo->shouldReceive('findById')->with(5)->andReturn(failingGroup(5));
     $this->factory->shouldReceive('createNew')->andReturn(failingGroup(5))->byDefault();
 
@@ -144,7 +153,9 @@ it('skips an update whose meta write throws', function () {
 it('captures a meta write warning on create', function () {
     // A PHP warning during the meta write is captured by the save wrapper's
     // error handler; the save still succeeds.
-    when('update_post_meta')->alias(static function (): bool {
+    $this->contactWriter = Mockery::mock(GroupContactWriter::class);
+    $this->contactWriter->allows(['saveContacts' => true]);
+    $this->contactWriter->shouldReceive('saveEmail')->andReturnUsing(static function (): bool {
         trigger_error('meta write warning', E_USER_WARNING);
 
         return true;
@@ -157,7 +168,9 @@ it('captures a meta write warning on create', function () {
 });
 
 it('captures a meta write warning on update', function () {
-    when('update_post_meta')->alias(static function (): bool {
+    $this->contactWriter = Mockery::mock(GroupContactWriter::class);
+    $this->contactWriter->allows(['saveContacts' => true]);
+    $this->contactWriter->shouldReceive('saveEmail')->andReturnUsing(static function (): bool {
         trigger_error('meta write warning', E_USER_WARNING);
 
         return true;
@@ -170,4 +183,16 @@ it('captures a meta write warning on update', function () {
     ]));
 
     expect($result->getUpdated())->toBe(1);
+});
+
+it('skips an update whose group has gone by the time its contacts are written', function () {
+    $this->contactWriter = new InMemoryGroupContactWriter([]);
+    $this->repo->shouldReceive('findById')->with(5)->andReturn(failingGroup(5));
+
+    $result = ($this->importer)()->import(groupFailureCsv([
+        ['5', 'Existing Group', 'g@example.com', 'Sam', 's@example.com', '555'],
+    ]));
+
+    expect($result->getUpdated())->toBe(0)
+        ->and($result->getSkippedRows()[0]['reason'])->toContain('Group 5 was not there');
 });

@@ -9,9 +9,9 @@ use Mockery;
 use Reconcile\Group\GroupLookup;
 use Reconcile\Member\MemberImporter;
 use Reconcile\Position\PositionLookup;
-use Unity\Core\Interfaces\Configuration;
 use Unity\Members\Interfaces\Member;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
 
@@ -52,15 +52,8 @@ function clearMemberInsertGlobals(): void
 }
 
 beforeEach(function () {
-    $this->configuration = Mockery::mock(Configuration::class);
-    $this->configuration->shouldReceive('getConfig')->andReturn([
-        'POST_TYPE' => 'intergroup-member',
-        'FIELD_ANONYMOUS_NAME' => 'anonymous-name',
-        'FIELD_PERSONAL_EMAIL' => 'personal-email',
-        'FIELD_MOBILE_NUMBER' => 'mobile-number',
-    ])->byDefault();
-
     $this->memberRepo = Mockery::mock(MemberRepository::class);
+    $this->memberFinder = Mockery::mock(MemberFinder::class);
     $this->memberFactory = Mockery::mock(MemberFactory::class);
     $this->groupLookup = Mockery::mock(GroupLookup::class);
     $this->positionLookup = Mockery::mock(PositionLookup::class);
@@ -74,11 +67,12 @@ beforeEach(function () {
 
     $this->importer = function (?MemberRevisor $revisor = null): MemberImporter {
         return new MemberImporter(
-            $this->configuration,
             $this->memberRepo,
+            $this->memberFinder,
             $this->memberFactory,
             $this->groupLookup,
             $this->positionLookup,
+            'intergroup-member',
             $revisor
         );
     };
@@ -98,7 +92,7 @@ it('skips an update whose save returns false', function () {
 });
 
 it('captures a save that throws as a skip', function () {
-    $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+    $this->memberFinder->shouldReceive('find')->andReturn([]);
     $this->memberFactory->shouldReceive('createNew')->andReturn(failingMember());
     $this->memberRepo->shouldReceive('save')->once()->andThrow(new \RuntimeException('db is on fire'));
 
@@ -112,7 +106,7 @@ it('captures a save that throws as a skip', function () {
 
 it('skips a create whose post insert returns a WP_Error', function () {
     when('wp_insert_post')->justReturn(new \WP_Error('insert_failed', 'post insert refused'));
-    $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+    $this->memberFinder->shouldReceive('find')->andReturn([]);
 
     $result = ($this->importer)()->import(memberFailureCsv([
         ['', 'New Member', '', 'n@example.com', '555', 'no', '', ''],
@@ -124,7 +118,7 @@ it('skips a create whose post insert returns a WP_Error', function () {
 });
 
 it('records the captured text of a PHP warning emitted by a save', function () {
-    $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+    $this->memberFinder->shouldReceive('find')->andReturn([]);
     $this->memberFactory->shouldReceive('createNew')->andReturn(failingMember());
     // The importer wraps save() in an error handler; a warning it emits is
     // captured and appended to the skip reason.
@@ -141,9 +135,9 @@ it('records the captured text of a PHP warning emitted by a save', function () {
 });
 
 it('swallows a repository exception on a name lookup', function () {
-    // findAll() throwing during the name-based existence check must degrade
+    // find() throwing during the name-based existence check must degrade
     // to "not found" (treat as a create) rather than aborting the import.
-    $this->memberRepo->shouldReceive('findAll')->andThrow(new \RuntimeException('query failed'));
+    $this->memberFinder->shouldReceive('find')->andThrow(new \RuntimeException('query failed'));
     $this->memberFactory->shouldReceive('createNew')->andReturn(failingMember());
     $this->memberRepo->shouldReceive('save')->once()->andReturn(true);
 
@@ -170,7 +164,7 @@ it('skips an impossible rotation date', function () {
     // 31 February is not a real date; checkdate() rejects it, so the
     // position row (which requires a valid rotation) is skipped.
     $this->positionLookup->shouldReceive('resolve')->with('Chair')->andReturn(7);
-    $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+    $this->memberFinder->shouldReceive('find')->andReturn([]);
     $this->memberRepo->shouldNotReceive('save');
 
     $result = ($this->importer)()->import(memberFailureCsv([
@@ -183,7 +177,7 @@ it('skips an impossible rotation date', function () {
 it('accepts a two-digit-year rotation date', function () {
     // dd/MM/yy is one of the accepted rotation formats.
     $this->positionLookup->shouldReceive('resolve')->with('Chair')->andReturn(7);
-    $this->memberRepo->shouldReceive('findAll')->andReturn([]);
+    $this->memberFinder->shouldReceive('find')->andReturn([]);
     $this->memberFactory->shouldReceive('createNew')->andReturn(failingMember());
     $this->memberRepo->shouldReceive('save')->once()->andReturn(true);
 

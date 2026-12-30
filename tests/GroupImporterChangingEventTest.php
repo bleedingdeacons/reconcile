@@ -13,6 +13,7 @@ use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
+use Unity\Testing\Doubles\InMemoryGroupContactWriter;
 
 /*
  * Tests for the unity/group_changing dispatch added to GroupImporter.
@@ -130,7 +131,9 @@ beforeEach(function () {
     $this->importer = new GroupImporter(
         $this->groupRepository,
         $this->groupFactory,
-        $this->contactFactory
+        $this->contactFactory,
+        new InMemoryGroupContactWriter(),
+        'tsml_group'
     );
 
     // Default contact-factory behaviour — return a Contact mock
@@ -154,7 +157,7 @@ it('dispatches unity/group_changing on update with the pre- and post-write state
 
     // findById is called twice for an update with our patch:
     //  1. By findExistingGroup (lookup) → returns $existing
-    //  2. By updateGroup after saveMetaFields (re-read) → returns $reread
+    //  2. By updateGroup after saveContactDetails (re-read) → returns $reread
     $this->groupRepository->shouldReceive('findById')
         ->with($postId)
         ->andReturnValues([$existing, $reread]);

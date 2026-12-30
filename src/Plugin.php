@@ -28,10 +28,12 @@ use Reconcile\Admin\GroupsAdmin;
 use Reconcile\Admin\MembersAdmin;
 use Reconcile\Admin\PositionsAdmin;
 use Unity\Contacts\Interfaces\ContactFactory;
-use Unity\Core\Interfaces\Configuration;
+use Unity\Core\Interfaces\PostTypes;
+use Unity\Groups\Interfaces\GroupContactWriter;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
 use Unity\Members\Interfaces\MemberFactory;
+use Unity\Members\Interfaces\MemberFinder;
 use Unity\Members\Interfaces\MemberRepository;
 use Unity\Members\Interfaces\MemberRevisor;
 use Unity\Positions\Interfaces\PositionFactory;
@@ -218,6 +220,19 @@ class Plugin
     }
 
     /**
+     * The post types Unity says its models are stored as.
+     *
+     * Null on a site whose Unity or tsml-for-unity is too old to say. Callers
+     * then use the names every tsml-for-unity has given them.
+     */
+    private static function postTypes(ContainerInterface $container): ?PostTypes
+    {
+        $postTypes = $container->has(PostTypes::class) ? $container->get(PostTypes::class) : null;
+
+        return $postTypes instanceof PostTypes ? $postTypes : null;
+    }
+
+    /**
      * Register all Reconcile service definitions into the container.
      */
     private static function registerServices(ContainerInterface $container): void
@@ -240,7 +255,9 @@ class Plugin
             return new GroupImporter(
                 $c->get(GroupRepository::class),
                 $c->get(GroupFactory::class),
-                $c->get(ContactFactory::class)
+                $c->get(ContactFactory::class),
+                $c->has(GroupContactWriter::class) ? $c->get(GroupContactWriter::class) : null,
+                self::postTypes($c)?->group() ?? 'tsml_group'
             );
         });
 
@@ -253,11 +270,12 @@ class Plugin
         // --- Member services ---
         $container->register(MemberImporter::class, function (ContainerInterface $c) {
             return new MemberImporter(
-                $c->get(Configuration::class),
                 $c->get(MemberRepository::class),
+                $c->has(MemberFinder::class) ? $c->get(MemberFinder::class) : null,
                 $c->get(MemberFactory::class),
                 $c->get(GroupLookup::class),
                 $c->get(PositionLookup::class),
+                self::postTypes($c)?->member() ?? 'intergroup-member',
                 $c->has(MemberRevisor::class) ? $c->get(MemberRevisor::class) : null
             );
         });
@@ -274,7 +292,8 @@ class Plugin
         $container->register(PositionImporter::class, function (ContainerInterface $c) {
             return new PositionImporter(
                 $c->get(PositionRepository::class),
-                $c->get(PositionFactory::class)
+                $c->get(PositionFactory::class),
+                self::postTypes($c)?->position() ?? 'intergroup-position'
             );
         });
 
