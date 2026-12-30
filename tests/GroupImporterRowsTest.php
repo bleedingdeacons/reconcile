@@ -13,6 +13,7 @@ use Unity\Contacts\Interfaces\ContactFactory;
 use Unity\Groups\Interfaces\Group;
 use Unity\Groups\Interfaces\GroupFactory;
 use Unity\Groups\Interfaces\GroupRepository;
+use Unity\Meetings\Interfaces\Meeting;
 use Unity\Testing\Doubles\InMemoryGroupContactWriter;
 
 /*
@@ -42,10 +43,15 @@ function groupRowsCsv(array $headers, array $rows): string
     return $path;
 }
 
-/** @return Group&Mockery\MockInterface */
-function importedGroup(int $id = 5)
+/**
+ * @param Contact[] $contacts
+ * @param Meeting[] $meetings
+ * @return Group&Mockery\MockInterface
+ */
+function importedGroup(int $id = 5, array $contacts = [], array $meetings = [])
 {
     $g = Mockery::mock(Group::class);
+    $g->allows(['getContacts' => $contacts, 'getMeetings' => $meetings]);
     $g->shouldReceive('getId')->andReturn($id);
     $g->shouldReceive('getTitle')->andReturn('Tuesday Group');
     $g->shouldReceive('isValid')->andReturn(true);
@@ -259,4 +265,103 @@ it('updates an existing group', function () {
     );
 
     expect($result->getUpdated())->toBe(1);
+});
+
+// A file without contact columns used to clear the contacts of every group it
+// matched, and one with only some of them cleared the rest.
+describe('a file without all of the contact columns', function () {
+    beforeEach(function () {
+        $this->contact = static function (string $name, string $email, string $phone): Contact {
+            $contact = Mockery::mock(Contact::class);
+            $contact->allows(['getName' => $name, 'getEmail' => $email, 'getPhone' => $phone]);
+            return $contact;
+        };
+        $this->stored = [
+            ($this->contact)('Ann', 'ann@example.com', '111'),
+            ($this->contact)('Bob', 'bob@example.com', '222'),
+        ];
+
+        // Import one row for group 5 and return the contacts written for it,
+        // null when none were.
+        $this->importContacts = function (array $columns, array $meetings = [], array $meetingContacts = []): ?array {
+            $this->repo->shouldReceive('findById')->with(5)
+                ->andReturn(importedGroup(5, [...$this->stored, ...$meetingContacts], $meetings));
+
+            $path = groupRowsCsv(
+                ['Group ID', 'Group Email', ...array_keys($columns)],
+                [['5', 'new@example.com', ...array_values($columns)]]
+            );
+            $result = ($this->importer)()->import($path);
+            unlink($path);
+
+            expect($result->getUpdated())->toBe(1)
+                ->and($this->contactWriter->emails)->toBe([5 => 'new@example.com']);
+
+            return isset($this->contactWriter->contacts[5])
+                ? array_map(
+                    static fn (Contact $c): array => [$c->getName(), $c->getEmail(), $c->getPhone()],
+                    $this->contactWriter->contacts[5]
+                )
+                : null;
+        };
+    });
+
+    it('does not touch the contacts when it has none of them', function () {
+        expect(($this->importContacts)([]))->toBeNull();
+    });
+
+    it('changes one field and keeps the rest', function () {
+        expect(($this->importContacts)(['Contact 1 Email' => 'ann@new.example']))
+            ->toBe([['Ann', 'ann@new.example', '111'], ['Bob', 'bob@example.com', '222']]);
+    });
+
+    it('still clears a field whose cell is blank', function () {
+        expect(($this->importContacts)(['Contact 1 Email' => '', 'Contact 2 Phone' => '']))
+            ->toBe([['Ann', '', '111'], ['Bob', 'bob@example.com', '']]);
+    });
+
+    it('still clears a contact whose cells are all blank', function () {
+        expect(($this->importContacts)(['Contact 1 Name' => '', 'Contact 1 Email' => '', 'Contact 1 Phone' => '']))
+            ->toBe([['Bob', 'bob@example.com', '222']]);
+    });
+
+    it('adds to a place the group has no contact in', function () {
+        expect(($this->importContacts)(['Contact 3 Name' => 'Cat']))
+            ->toBe([['Ann', 'ann@example.com', '111'], ['Bob', 'bob@example.com', '222'], ['Cat', '', '']]);
+    });
+
+    it("does not store a meeting's contact as the group's own", function () {
+        // Unity lists the contacts of a group's meetings after its own.
+        $dee = ($this->contact)('Dee', 'dee@example.com', '444');
+        $meeting = Mockery::mock(Meeting::class);
+        $meeting->allows(['getContacts' => [$dee]]);
+
+        expect(($this->importContacts)(['Contact 1 Phone' => '999'], [$meeting], [$dee]))
+            ->toBe([['Ann', 'ann@example.com', '999'], ['Bob', 'bob@example.com', '222']]);
+    });
+
+    it('creates a group from a file with no contact columns', function () {
+        WpState::$nextPostId = 88;
+
+        $result = ($this->importer)()->import(
+            groupRowsCsv(['Group Name', 'Group Email'], [['Brand New', 'new@example.com']])
+        );
+
+        expect($result->getCreated())->toBe(1)
+            ->and($this->contactWriter->emails)->toBe([88 => 'new@example.com']);
+    });
+});
+
+it('clears every contact when all the columns are there and blank', function () {
+    $contact = Mockery::mock(Contact::class);
+    $contact->allows(['getName' => 'Ann', 'getEmail' => 'ann@example.com', 'getPhone' => '111']);
+    $this->repo->shouldReceive('findById')->with(5)->andReturn(importedGroup(5, [$contact]));
+
+    $headers = ['Group ID', 'Group Email'];
+    foreach ([1, 2, 3] as $slot) {
+        array_push($headers, "Contact {$slot} Name", "Contact {$slot} Email", "Contact {$slot} Phone");
+    }
+    ($this->importer)()->import(groupRowsCsv($headers, [['5', 'g@example.com', ...array_fill(0, 9, '')]]));
+
+    expect($this->contactWriter->contacts)->toBe([5 => []]);
 });

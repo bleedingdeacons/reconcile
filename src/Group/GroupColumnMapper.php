@@ -26,6 +26,10 @@ if (!defined('ABSPATH')) {
  *  - contact_3_name, contact_3_email, contact_3_phone
  *
  * Either group_id or group_name (or both) must be present as a column header.
+ *
+ * The contact columns are optional, one by one: a file without one of them
+ * leaves that field untouched on the groups it updates. With the column there,
+ * a blank cell clears the field.
  */
 class GroupColumnMapper
 {

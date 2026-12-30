@@ -192,6 +192,8 @@ class GroupsAdmin
      */
     private static function getPropertyNotes(): array
     {
+        $keep = ' Without this column, existing groups keep what they have. With it, a blank cell clears it.';
+
         return [
                 'group_id' => 'Numeric WordPress post ID of the existing group to update. '
                         . 'If provided, the group is looked up by ID. If both ID and Name are provided, '
@@ -201,15 +203,15 @@ class GroupsAdmin
                         . 'If both ID and Name are provided, the group name is updated. '
                         . 'Either <strong>Group ID</strong> or <strong>Group Name</strong> must be supplied.',
                 'email' => 'The group\'s dedicated email address.',
-                'contact_1_name' => 'Optional. Name of the first contact person.',
-                'contact_1_email' => 'Optional. Email address of the first contact person.',
-                'contact_1_phone' => 'Optional. Telephone number of the first contact person.',
-                'contact_2_name' => 'Optional. Name of the second contact person.',
-                'contact_2_email' => 'Optional. Email address of the second contact person.',
-                'contact_2_phone' => 'Optional. Telephone number of the second contact person.',
-                'contact_3_name' => 'Optional. Name of the third contact person.',
-                'contact_3_email' => 'Optional. Email address of the third contact person.',
-                'contact_3_phone' => 'Optional. Telephone number of the third contact person.',
+                'contact_1_name' => 'Optional. Name of the first contact person.' . $keep,
+                'contact_1_email' => 'Optional. Email address of the first contact person.' . $keep,
+                'contact_1_phone' => 'Optional. Telephone number of the first contact person.' . $keep,
+                'contact_2_name' => 'Optional. Name of the second contact person.' . $keep,
+                'contact_2_email' => 'Optional. Email address of the second contact person.' . $keep,
+                'contact_2_phone' => 'Optional. Telephone number of the second contact person.' . $keep,
+                'contact_3_name' => 'Optional. Name of the third contact person.' . $keep,
+                'contact_3_email' => 'Optional. Email address of the third contact person.' . $keep,
+                'contact_3_phone' => 'Optional. Telephone number of the third contact person.' . $keep,
         ];
     }
 }
