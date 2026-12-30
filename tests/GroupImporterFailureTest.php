@@ -48,6 +48,7 @@ function groupFailureCsv(array $rows): string
 function failingGroup(int $id = 5)
 {
     $g = Mockery::mock(Group::class);
+    $g->allows(['getContacts' => [], 'getMeetings' => []]);
     $g->shouldReceive('getId')->andReturn($id);
     $g->shouldReceive('getTitle')->andReturn('Tuesday Group');
     $g->shouldReceive('isValid')->andReturn(true);

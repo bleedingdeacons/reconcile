@@ -31,7 +31,8 @@ use Unity\Groups\Interfaces\GroupRepository;
  *       updates the group title.
  *     - If only Group Name is provided (no ID column or ID is empty), looks up by name.
  *       If the name does not match an existing group, a new group is created.
- *  5. Builds contact arrays from up to 3 contact column sets
+ *  5. Builds contact arrays from up to 3 contact column sets, taking what the
+ *     file has no column for from the group's stored contacts
  *  6. Creates or updates groups through the Unity GroupRepository
  *
  * Rows that cannot be imported are skipped with a "Skipped – [reason]" warning.
@@ -187,7 +188,7 @@ class GroupImporter
                 }
 
                 // Build contacts array
-                $contacts = $this->buildContacts($rowData);
+                $contacts = $this->buildContacts($rowData, $mapping, $existingGroup);
 
                 // Full context for reporting
                 $fullDetails = $this->buildRowDetails(
@@ -311,17 +312,34 @@ class GroupImporter
      * Each contact is an associative array with 'name', 'email', 'phone'.
      * Only contacts where at least one field is non-empty are included.
      *
+     * A field whose column the file does not have keeps the value the group has
+     * stored in that place, counting places as the export does. A blank cell in
+     * a column the file does have means empty.
+     *
      * @param array<string, string> $rowData
-     * @return array<int, array{name: string, email: string, phone: string}>
+     * @param array<int, string> $mapping
+     * @param Group|null $existing The group being updated, null for a new one
+     * @return array<int, array{name: string, email: string, phone: string}>|null
+     *         Null when the file has no contact columns at all.
      */
-    private function buildContacts(array $rowData): array
+    private function buildContacts(array $rowData, array $mapping, ?Group $existing): ?array
     {
+        if (preg_grep('/^contact_/', $mapping) === []) {
+            return null;
+        }
+
+        $stored = $existing !== null ? $this->storedContacts($existing) : [];
+        $value = static fn (string $property, ?string $kept): string => trim(
+            in_array($property, $mapping, true) ? $rowData[$property] : ($kept ?? '')
+        );
+
         $contacts = [];
 
         for ($i = 1; $i <= 3; $i++) {
-            $name  = trim($rowData["contact_{$i}_name"] ?? '');
-            $email = trim($rowData["contact_{$i}_email"] ?? '');
-            $phone = trim($rowData["contact_{$i}_phone"] ?? '');
+            $kept  = $stored[$i - 1] ?? null;
+            $name  = $value("contact_{$i}_name", $kept?->getName());
+            $email = $value("contact_{$i}_email", $kept?->getEmail());
+            $phone = $value("contact_{$i}_phone", $kept?->getPhone());
 
             if ($name !== '' || $email !== '' || $phone !== '') {
                 $contacts[] = [
@@ -333,6 +351,27 @@ class GroupImporter
         }
 
         return $contacts;
+    }
+
+    /**
+     * The contacts stored on the group itself, in order.
+     *
+     * A group also lists its meetings' contacts, after its own. Those are the
+     * meetings' own objects, and must not be saved as the group's.
+     *
+     * @return array<int, Contact>
+     */
+    private function storedContacts(Group $group): array
+    {
+        $fromMeetings = [];
+        foreach ($group->getMeetings() as $meeting) {
+            array_push($fromMeetings, ...array_values($meeting->getContacts()));
+        }
+
+        return array_values(array_filter(
+            $group->getContacts(),
+            static fn (Contact $contact): bool => !in_array($contact, $fromMeetings, true)
+        ));
     }
 
     /**
@@ -409,14 +448,15 @@ class GroupImporter
      *
      * @param int $postId The WordPress post ID
      * @param array<string, string> $rowData The imported row data
-     * @param array<int, array{name: string, email: string, phone: string}> $contacts
+     * @param array<int, array{name: string, email: string, phone: string}>|null $contacts
+     *        Null when the file has no contact columns
      * @param string $errorMessage Populated with error message on failure
      * @return bool Whether the save succeeded
      */
     private function saveNewGroup(
         int $postId,
         array $rowData,
-        array $contacts,
+        ?array $contacts,
         string &$errorMessage = ''
     ): bool {
         $capturedError = '';
@@ -450,14 +490,15 @@ class GroupImporter
      *
      * @param Group $existing The existing group
      * @param array<string, string> $rowData The imported row data
-     * @param array<int, array{name: string, email: string, phone: string}> $contacts
+     * @param array<int, array{name: string, email: string, phone: string}>|null $contacts
+     *        Null when the file has no contact columns
      * @param string $errorMessage Populated with error message on failure
      * @return bool Whether the update succeeded
      */
     private function updateGroup(
         Group $existing,
         array $rowData,
-        array $contacts,
+        ?array $contacts,
         string &$errorMessage = ''
     ): bool {
         $postId = $existing->getId();
@@ -509,17 +550,20 @@ class GroupImporter
     }
 
     /**
-     * Save a group's email and contacts. Contacts the row leaves out are cleared.
+     * Save a group's email and contacts.
+     *
+     * The contacts given replace all the group has, so they must already include
+     * what is to be kept: see buildContacts(). Null leaves them untouched.
      *
      * @param int $postId The WordPress post ID
      * @param array<string, string> $rowData The imported row data
-     * @param array<int, array{name: string, email: string, phone: string}> $contacts
+     * @param array<int, array{name: string, email: string, phone: string}>|null $contacts
      * @throws RuntimeException When they could not be saved.
      */
     private function saveContactDetails(
         int $postId,
         array $rowData,
-        array $contacts
+        ?array $contacts
     ): void {
         $factory = $this->contactFactory;
         $writer = $this->contactWriter;
@@ -528,10 +572,10 @@ class GroupImporter
         }
 
         $saved = $writer->saveEmail($postId, $rowData['email'])
-            && $writer->saveContacts($postId, array_map(
+            && ($contacts === null || $writer->saveContacts($postId, array_map(
                 static fn (array $contact): Contact => $factory->create($contact['name'], $contact['email'], $contact['phone']),
                 $contacts
-            ));
+            )));
 
         if (!$saved) {
             throw new RuntimeException("Group {$postId} was not there to save its contacts to.");
